@@ -1,0 +1,36 @@
+services:
+  app:
+    build: .
+    container_name: phishguard-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"
+    env_file:
+      - .env
+    environment:
+      FLASK_HOST: 0.0.0.0
+      PORT: 5000
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: 3310
+      DATABASE_PATH: /app/instance/phishguard.sqlite3
+    volumes:
+      - phishguard-data:/app/instance
+    depends_on:
+      - clamav
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+
+  clamav:
+    image: clamav/clamav:stable
+    container_name: phishguard-clamav
+    restart: unless-stopped
+    expose:
+      - "3310"
+    volumes:
+      - clamav-data:/var/lib/clamav
+    # Keep clamd on the internal Docker network; never publish port 3310 to the host.
+
+volumes:
+  phishguard-data:
+  clamav-data:

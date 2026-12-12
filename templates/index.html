@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhishGuard | Security Analysis</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root { --ink:#172033; --muted:#738096; --line:#e7ecf3; }
+    body { background:#f4f7fb; color:var(--ink); }
+    .hero { background:linear-gradient(125deg,#101b35,#264b78); color:white; border-radius:20px; }
+    .panel { border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 28px rgba(20,35,65,.055); }
+    .nav-pills .nav-link { color:#40516c; border-radius:10px; }
+    .nav-pills .nav-link.active { background:#1d4ed8; color:white; }
+    .metric { border:1px solid var(--line); background:white; border-radius:14px; padding:16px; height:100%; }
+    .metric-number { font-size:1.75rem; font-weight:750; }
+    .score { font-size:2.3rem; font-weight:800; }
+    .url-text { overflow-wrap:anywhere; word-break:break-word; }
+    .finding { border:1px solid #f2e3bd; border-left:4px solid #e0a800; background:#fffaf0; border-radius:8px; padding:12px; }
+    .finding-danger { border-color:#f1c5ca; border-left-color:#dc3545; background:#fff7f7; }
+    .finding-info { border-color:#d7e6fb; border-left-color:#0d6efd; background:#f7fbff; }
+    .muted-note { color:var(--muted); font-size:.86rem; }
+    .form-section { min-height:260px; }
+    .table td { vertical-align:middle; }
+    .small-label { font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:#7b8797; font-weight:700; }
+    footer { color:#8a95a5; }
+  </style>
+</head>
+<body class="py-4">
+<div class="container" style="max-width:1180px">
+  <header class="hero p-4 p-md-5 mb-4">
+    <div class="d-flex align-items-center gap-3 mb-3">
+      <div class="display-5">🛡️</div>
+      <div>
+        <h1 class="h2 mb-1">PhishGuard</h1>
+        <div class="text-white-50">URL · Email · Attachments · QR security analysis</div>
+      </div>
+      <div class="ms-auto d-none d-md-block"><span class="badge rounded-pill text-bg-light text-primary">Multi-layer threat triage</span></div>
+    </div>
+    <p class="mb-0 text-white-50">Analyze suspicious indicators without opening links or executing files. Results are evidence-based heuristics, not a guarantee of safety.</p>
+  </header>
+
+  <section class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="metric"><div class="small-label">Total scans</div><div class="metric-number">{{ stats.total }}</div><div class="muted-note">Stored scan reports</div></div></div>
+    <div class="col-6 col-lg-3"><div class="metric"><div class="small-label">High risk</div><div class="metric-number text-danger">{{ stats.risk_counts['High Risk'] }}</div><div class="muted-note">Require careful review</div></div></div>
+    <div class="col-6 col-lg-3"><div class="metric"><div class="small-label">Suspicious</div><div class="metric-number text-warning">{{ stats.risk_counts['Suspicious'] }}</div><div class="muted-note">Indicators need review</div></div></div>
+    <div class="col-6 col-lg-3"><div class="metric"><div class="small-label">Low risk</div><div class="metric-number text-success">{{ stats.risk_counts['Low Risk'] }}</div><div class="muted-note">Not a safety guarantee</div></div></div>
+  </section>
+
+  <section class="card panel mb-4">
+    <div class="card-body p-3 p-md-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div><h2 class="h5 mb-1">New security scan</h2><div class="muted-note">Choose what you want PhishGuard to inspect.</div></div>
+        <div class="muted-note">External lookups are opt-in</div>
+      </div>
+      <ul class="nav nav-pills flex-wrap gap-1 mb-3" id="scanTabs" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#url-tab" type="button">🔗 URL</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#email-tab" type="button">✉️ Email</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#attachment-tab" type="button">📎 Attachment</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#qr-tab" type="button">▦ QR code</button></li>
+      </ul>
+      <div class="tab-content">
+        <div class="tab-pane fade show active" id="url-tab">
+          <form method="post" action="{{ url_for('scan_url') }}" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-12"><label class="form-label" for="urlInput">Website URL</label><input id="urlInput" type="text" name="url" class="form-control form-control-lg" placeholder="https://example.com/login" maxlength="4096" required></div>
+            <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="check_external" value="yes"><span class="form-check-label">Check VirusTotal and URLhaus reputation providers</span></label><div class="muted-note">External lookups disclose the URL/domain to these providers. Never submit private links, session tokens or confidential indicators.</div></div>
+            <div class="col-12 col-md-4"><button class="btn btn-primary w-100" type="submit">Analyze URL</button></div>
+          </form>
+        </div>
+
+        <div class="tab-pane fade" id="email-tab">
+          <div class="row g-3">
+            <div class="col-lg-6">
+              <form method="post" action="{{ url_for('scan_email_paste') }}" class="form-section">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <h3 class="h6">Paste email fields</h3>
+                <div class="mb-2"><label class="form-label small" for="sender">From</label><input id="sender" class="form-control" name="sender" placeholder="Support Team &lt;help@example.com&gt;"></div>
+                <div class="mb-2"><label class="form-label small" for="reply_to">Reply-To</label><input id="reply_to" class="form-control" name="reply_to" placeholder="reply@example.com"></div>
+                <div class="mb-2"><label class="form-label small" for="subject">Subject</label><input id="subject" class="form-control" name="subject" placeholder="Urgent account verification"></div>
+                <div class="mb-2"><label class="form-label small" for="body">Email body</label><textarea id="body" class="form-control" name="body" rows="5" placeholder="Paste the message text here..."></textarea></div>
+                <div class="mb-2"><label class="form-label small" for="auth_results">Authentication-Results (optional, copied header)</label><textarea id="auth_results" class="form-control" name="authentication_results" rows="2" placeholder="Authentication-Results: mx.example; spf=pass ..."></textarea></div>
+                <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="check_external" value="yes"><span class="form-check-label small">Check extracted links with external threat-intelligence providers</span></label>
+                <button class="btn btn-primary w-100" type="submit">Analyze pasted email</button>
+              </form>
+            </div>
+            <div class="col-lg-6">
+              <form method="post" enctype="multipart/form-data" action="{{ url_for('scan_email_upload') }}" class="form-section border rounded-3 p-3">
+                <h3 class="h6">Upload original .eml file</h3>
+                <p class="muted-note">An .eml file preserves message headers, MIME parts, embedded links and attachment metadata for richer analysis.</p>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3"><label class="form-label" for="eml_file">Email file (.eml, max 10 MB)</label><input id="eml_file" class="form-control" type="file" name="eml_file" accept=".eml,message/rfc822" required></div>
+                <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="check_external" value="yes"><span class="form-check-label small">Check extracted links and attachment hashes externally</span></label>
+                <button class="btn btn-outline-primary w-100" type="submit">Upload and analyze email</button>
+              </form>
+              <div class="alert alert-info muted-note mt-3 mb-0">SPF/DKIM/DMARC DNS checks show whether relevant DNS records are published. They do not cryptographically validate the uploaded message or prove alignment.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="attachment-tab">
+          <form method="post" enctype="multipart/form-data" action="{{ url_for('scan_attachment_route') }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-12"><label class="form-label" for="attachment">Choose attachment (max 8 MB)</label><input id="attachment" class="form-control" type="file" name="attachment" required></div>
+            <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="check_external" value="yes"><span class="form-check-label">Check SHA-256 hash against VirusTotal</span></label><div class="muted-note">Only the file hash is queried; the file itself is not uploaded to VirusTotal.</div></div>
+            <div class="col-12 col-md-4"><button class="btn btn-primary w-100" type="submit">Scan attachment</button></div>
+          </form>
+          <div class="muted-note mt-3">Static checks, file signatures, archive metadata and optional ClamAV/YARA scanning are used. Files are never executed or extracted.</div>
+        </div>
+
+        <div class="tab-pane fade" id="qr-tab">
+          <form method="post" enctype="multipart/form-data" action="{{ url_for('scan_qr_route') }}" class="row g-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-12"><label class="form-label" for="qr_image">QR image (PNG/JPG/WEBP/BMP, max 5 MB)</label><input id="qr_image" class="form-control" type="file" name="qr_image" accept="image/png,image/jpeg,image/webp,image/bmp" required></div>
+            <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="check_external" value="yes"><span class="form-check-label">Check decoded URL reputation externally</span></label></div>
+            <div class="col-12 col-md-4"><button class="btn btn-primary w-100" type="submit">Decode and analyze QR</button></div>
+          </form>
+          <div class="muted-note mt-3">QR contents are decoded but links are never opened automatically.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {% if result %}
+  <section class="card panel mb-4" id="scan-result">
+    {% if result.error %}<div class="card-body"><div class="alert alert-danger mb-0">{{ result.error }}</div></div>
+    {% else %}
+      {% set result_score = result.score|default(0) %}
+      {% set result_verdict = result.verdict|default('Not Analyzed') %}
+      {% if result_verdict == 'High Risk' %}{% set result_color='danger' %}{% elif result_verdict == 'Suspicious' %}{% set result_color='warning' %}{% else %}{% set result_color='success' %}{% endif %}
+      <div class="card-header bg-{{ result_color }} {% if result_color != 'warning' %}text-white{% endif %} p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"><strong>{{ result_title or 'Scan result' }} · {{ result_verdict }}</strong>{% if result_id %}<a class="btn btn-sm btn-light" href="{{ url_for('download_report', scan_id=result_id) }}">Download PDF report</a>{% endif %}</div>
+      <div class="card-body p-4">
+        <div class="row align-items-center g-3 mb-3"><div class="col-sm-4"><div class="small-label">Risk score</div><div class="score">{{ result_score }}<span class="fs-5 text-muted">/100</span></div></div><div class="col-sm-8"><div class="progress" style="height:12px"><div class="progress-bar bg-{{ result_color }}" style="width:{{ result_score }}%"></div></div><div class="muted-note mt-2">A heuristic score is not a probability or a guarantee of safety.</div></div></div>
+        {% if result.sender %}<p class="mb-1"><strong>From:</strong> {{ result.sender }}{% if result.sender_domain %}<span class="muted-note"> · {{ result.sender_domain }}</span>{% endif %}</p>{% endif %}
+        {% if result.reply_to %}<p class="mb-1"><strong>Reply-To:</strong> {{ result.reply_to }}{% if result.reply_to_domain %}<span class="muted-note"> · {{ result.reply_to_domain }}</span>{% endif %}</p>{% endif %}
+        {% if result.subject %}<p class="mb-3"><strong>Subject:</strong> {{ result.subject }}</p>{% endif %}
+        {% if result.url %}<p class="url-text"><strong>URL:</strong> {{ result.url }}</p>{% endif %}
+        {% if result.filename %}<p><strong>File:</strong> {{ result.filename }} {% if result.sha256 %}<span class="muted-note">· SHA-256 {{ result.sha256 }}</span>{% endif %}</p>{% endif %}
+        <h3 class="h6 mt-3">Triggered indicators</h3>
+        {% if result.flags %}<div class="d-grid gap-2">{% for flag in result.flags %}<div class="finding {% if flag.points|default(0) >= 50 %}finding-danger{% endif %}"><div class="d-flex justify-content-between gap-2"><strong>{{ flag.flag }}</strong><span class="badge text-bg-dark">+{{ flag.points }}</span></div><div class="small text-muted mt-1">{{ flag.detail }}</div><div class="small text-secondary">{{ flag.category|default('Analysis') }}</div></div>{% endfor %}</div>{% else %}<p class="text-muted">No configured local indicators were triggered.</p>{% endif %}
+
+        {% if result.authentication %}
+        <hr><h3 class="h6">SPF / DKIM / DMARC DNS evidence</h3>
+        <div class="row g-2"><div class="col-md-4"><div class="metric"><div class="small-label">SPF record</div><strong>{{ result.authentication.spf }}</strong></div></div><div class="col-md-4"><div class="metric"><div class="small-label">DMARC record</div><strong>{{ result.authentication.dmarc }}</strong></div></div><div class="col-md-4"><div class="metric"><div class="small-label">DKIM selectors</div><strong>{{ result.authentication.dkim|length }}</strong></div></div></div>
+        {% if result.authentication.dmarc_domain %}<div class="small text-muted">DMARC record checked at: {{ result.authentication.dmarc_domain }}</div>{% endif %}
+        <div class="muted-note mt-2">{{ result.authentication.note }}</div>
+        {% if result.authentication.dkim %}<div class="small mt-2"><strong>DKIM selector DNS checks:</strong> {% for item in result.authentication.dkim %}{{ item.selector|default('selector unavailable') }} ({{ item.status }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+        {% if result.reported_authentication_headers %}<div class="alert alert-warning muted-note mt-2">{{ result.reported_authentication_headers.warning }}<br>Reported Authentication-Results: {{ result.reported_authentication_headers.authentication_results|join(' | ') }}<br>Reported Received-SPF: {{ result.reported_authentication_headers.received_spf|join(' | ') }}<br>Parsed header claims (untrusted): SPF={{ result.reported_authentication_headers.parsed_claims.spf|join(',') }}, DKIM={{ result.reported_authentication_headers.parsed_claims.dkim|join(',') }}, DMARC={{ result.reported_authentication_headers.parsed_claims.dmarc|join(',') }}</div>{% endif %}
+        {% endif %}
+
+        {% if result.links %}<hr><h3 class="h6">Embedded links</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Link</th><th>Local score</th><th>Verdict</th></tr></thead><tbody>{% for link in result.links %}<tr><td class="url-text">{{ link.url }}</td><td>{{ link.score }}/100</td><td>{{ link.verdict }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+        {% if result.attachments %}<hr><h3 class="h6">Attachment findings</h3>{% for item in result.attachments %}<div class="border rounded p-2 mb-2"><strong>{{ item.filename }}</strong> · {{ item.verdict|default('Not analyzed') }} · {{ item.score|default(0) }}/100<div class="muted-note">{{ item.detected_type|default('') }} · ClamAV: {{ item.clamav.status|default('not run') }} · YARA: {{ item.yara.status|default('not run') }}</div>{% if item.flags %}<ul class="small mb-0">{% for f in item.flags %}<li>{{ f.flag }}: {{ f.detail }}</li>{% endfor %}</ul>{% endif %}</div>{% endfor %}{% endif %}
+        {% if result.clamav %}<hr><div><strong>ClamAV:</strong> {{ result.clamav.status }} — {{ result.clamav.message }}</div>{% endif %}
+        {% if result.yara %}<div><strong>YARA:</strong> {{ result.yara.status }} — {{ result.yara.message }}</div>{% endif %}
+        {% if result.threat_intelligence %}<hr><h3 class="h6">External threat intelligence</h3><div class="alert alert-warning muted-note">{{ result.threat_intelligence.notice }}</div>{% for provider in result.threat_intelligence.results %}{% if provider.results %}<div class="border rounded p-2 mb-2"><strong class="small">Indicator: {{ provider.indicator|default(provider.url) }}</strong>{% for nested in provider.results %}<div class="finding-info rounded p-2 mt-2"><strong>{{ nested.provider|default('Provider') }}</strong> · {{ nested.status }}<div class="small">{{ nested.message }}</div></div>{% endfor %}</div>{% else %}<div class="finding-info rounded p-2 mb-2"><strong>{{ provider.provider|default('Provider') }}</strong> · {{ provider.status }}<div class="small">{{ provider.message }}</div></div>{% endif %}{% endfor %}{% endif %}
+        {% if result.codes %}<hr><h3 class="h6">Decoded QR content</h3>{% for code in result.codes %}<div class="border rounded p-2 mb-2"><div class="small-label">{{ code.type }}</div><div class="url-text">{{ code.content }}</div>{% if code.url_analysis %}<div class="muted-note">Local URL analysis: {{ code.url_analysis.verdict }} · {{ code.url_analysis.score }}/100</div>{% endif %}{% if code.threat_intelligence %}{% for nested in code.threat_intelligence.results %}<div class="muted-note">{{ nested.provider }} · {{ nested.status }} · {{ nested.message }}</div>{% endfor %}{% endif %}</div>{% endfor %}{% endif %}
+        {% if result.note %}<div class="alert alert-light border muted-note mt-3 mb-0">{{ result.note }}</div>{% endif %}
+      </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="row g-3 mb-4">
+    <div class="col-lg-5"><div class="card panel h-100"><div class="card-body p-3 p-md-4"><h2 class="h6">Risk distribution</h2><canvas id="riskChart" height="210"></canvas></div></div></div>
+    <div class="col-lg-7"><div class="card panel h-100"><div class="card-body p-3 p-md-4"><h2 class="h6">Scan types</h2><canvas id="typeChart" height="210"></canvas></div></div></div>
+  </section>
+
+  <section class="card panel"><div class="card-body p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 mb-0">Recent scan history</h2><span class="badge text-bg-light">{{ history|length }} recent</span></div>
+    {% if history %}<div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>ID</th><th>Type</th><th>Indicator / File</th><th>Verdict</th><th>Score</th><th>Scanned at</th><th>Report</th></tr></thead><tbody>
+      {% for scan in history %}<tr><td>#{{ scan.id }}</td><td>{{ scan.scan_type|upper }}</td><td class="url-text" style="max-width:260px">{{ scan.title|truncate(55) }}</td><td>{% if scan.verdict == 'High Risk' %}<span class="badge text-bg-danger">{{ scan.verdict }}</span>{% elif scan.verdict == 'Suspicious' %}<span class="badge text-bg-warning">{{ scan.verdict }}</span>{% else %}<span class="badge text-bg-success">{{ scan.verdict }}</span>{% endif %}</td><td>{{ scan.score }}/100</td><td class="small text-muted">{{ scan.created_at }}</td><td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('download_report', scan_id=scan.id) }}">PDF</a></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="text-muted mb-0">No scans yet. Start with a URL, email, attachment or QR image above.</p>{% endif %}
+  </div></section>
+  <footer class="text-center small py-4">PhishGuard · Defensive cybersecurity project · Uploaded files are analyzed in memory and are not retained by the application.</footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const riskData = {{ stats.risk_counts|tojson }};
+const typeData = {{ stats.type_counts|tojson }};
+new Chart(document.getElementById('riskChart'), {type:'doughnut',data:{labels:Object.keys(riskData),datasets:[{data:Object.values(riskData)}]},options:{responsive:true,plugins:{legend:{position:'bottom'}}}});
+new Chart(document.getElementById('typeChart'), {type:'bar',data:{labels:Object.keys(typeData),datasets:[{label:'Scans',data:Object.values(typeData)}]},options:{responsive:true,scales:{y:{beginAtZero:true,ticks:{precision:0}}},plugins:{legend:{display:false}}}});
+</script>
+</body>
+</html>

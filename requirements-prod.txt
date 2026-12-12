@@ -1,0 +1,2 @@
+# Linux/container production WSGI server. Not needed for local Windows development.
+gunicorn>=22,<24

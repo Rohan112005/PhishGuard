@@ -1,0 +1,2 @@
+# Optional additional attachment scanning. Install after requirements.txt.
+yara-python>=4.5,<5
